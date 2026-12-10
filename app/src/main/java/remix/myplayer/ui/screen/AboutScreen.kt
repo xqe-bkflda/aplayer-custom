@@ -205,7 +205,7 @@ private fun AboutActionList() {
       .fillMaxWidth()
   ) {
     AboutItem(
-      title = stringResource(R.string.support_develop),
+      title = stringResource(R.string.sponsor_author),
       subtitle = stringResource(R.string.donate_tip),
       imageVector = Icons.Default.Favorite,
       onClick = { nav.navigate(RouteSupport) }

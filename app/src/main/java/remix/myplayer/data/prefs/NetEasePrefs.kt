@@ -26,6 +26,12 @@ class NetEasePrefs @Inject constructor(
    */
   var deleteLocalOnUnlike by PrefsDelegate(sp, KEY_DELETE_LOCAL_ON_UNLIKE, true)
 
+  /**
+   * VIP 试听 30 秒版权提示是否已显示过（不再提示）。
+   * 用户点过"不再提示"后，同一首歌不再重复弹窗。
+   */
+  var vipTrialNotified by PrefsDelegate(sp, KEY_VIP_TRIAL_NOTIFIED, false)
+
   /** 下载音质：standard / higher / exhigh / lossless */
   var downloadLevel by PrefsDelegate(sp, KEY_DOWNLOAD_LEVEL, "standard")
 
@@ -61,6 +67,7 @@ class NetEasePrefs @Inject constructor(
     private const val KEY_DOWNLOAD_LYRIC = "download_lyric_with_song"
     private const val KEY_AUTO_DOWNLOAD_ON_LIKE = "auto_download_on_like"
     private const val KEY_DELETE_LOCAL_ON_UNLIKE = "delete_local_on_unlike"
+    private const val KEY_VIP_TRIAL_NOTIFIED = "vip_trial_notified"
     private const val KEY_DOWNLOAD_LEVEL = "download_level"
     private const val KEY_DOWNLOAD_DIR = "download_dir"
     const val KEY_SHOW_TIMER = "show_sleep_timer_button"

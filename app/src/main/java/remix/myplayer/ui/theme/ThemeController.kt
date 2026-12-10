@@ -1,6 +1,7 @@
 package remix.myplayer.ui.theme
 
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
@@ -16,6 +17,14 @@ val LocalThemeController = compositionLocalOf<ThemeController> {
 interface ThemeController {
 
   val appTheme: AppTheme
+
+  /**
+   * 主题的可观察状态。
+   * Compose 里必须读它的 .value 才会重组：
+   * 以前 ComposeActivity 只写了 `LocalTheme provides themeController.appTheme`，
+   * 那是取了一次值快照，改主题不会触发重组，界面看起来就是「开关没用」。
+   */
+  val themeState: State<AppTheme>
 
   var dark: String
 
@@ -49,6 +58,9 @@ class ThemeControllerImpl @Inject constructor(private val storage: ThemePrefs) :
   override val appTheme: AppTheme
     get() = _currentTheme.value
 
+  override val themeState: State<AppTheme>
+    get() = _currentTheme
+
   override var dark: String
     get() = storage.darkTheme
     set(value) {
@@ -61,13 +73,16 @@ class ThemeControllerImpl @Inject constructor(private val storage: ThemePrefs) :
       )
     }
 
-  override var black: Boolean = false
+  // 注意：这里不能用 backing field 做比较。
+  // 以前写的是 `override var black: Boolean = false` + `if (field == value) return`，
+  // field 永远是初值 false，于是「从 true 切到 false」会被当成没变化直接 return，
+  // 黑色主题就再也关不掉了 —— 表现就是开关怎么拨都是纯黑。
+  override var black: Boolean
     get() = storage.blackTheme
     set(value) {
-      if (field == value) {
+      if (storage.blackTheme == value) {
         return
       }
-      field = value
       storage.blackTheme = value
       _currentTheme.value = _currentTheme.value.copy(
         theme = storage.resolveTheme(storage.darkTheme, value)

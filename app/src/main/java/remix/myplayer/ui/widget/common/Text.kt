@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import remix.myplayer.ui.theme.AppFontFamily
 import remix.myplayer.ui.theme.LocalTheme
 
 @Composable
@@ -28,6 +29,7 @@ fun TextPrimary(
   Text(
     text = text,
     style = TextStyle(
+      fontFamily = AppFontFamily,
       lineHeight = 1.em,
       textAlign = textAlign ?: TextAlign.Unspecified,
       fontSize = fontSize,
@@ -57,6 +59,7 @@ fun TextSecondary(
     text = text,
     modifier = modifier,
     style = TextStyle(
+      fontFamily = AppFontFamily,
       lineHeight = 1.em,
       textAlign = textAlign ?: TextAlign.Unspecified,
       fontSize = fontSize,

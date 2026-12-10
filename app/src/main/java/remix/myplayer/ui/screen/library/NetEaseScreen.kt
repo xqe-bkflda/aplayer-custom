@@ -183,7 +183,20 @@ fun NetEaseScreen() {
           )
         }
       } else {
-        // 歌单 tab 只保留「我的歌单」（雷达/榜单入口已移除）
+        // 歌单 tab：私人雷达 + 我的歌单
+        item {
+          SectionHeader("私人雷达", "按你的口味实时推荐")
+        }
+        item {
+          SectionRow(
+            title = "私人雷达",
+            subtitle = "每天按你的口味推荐一批歌",
+            icon = R.drawable.ic_recent_24dp
+          ) {
+            nav.navigate("netease_radar/3136952023/${android.net.Uri.encode("私人雷达")}")
+          }
+        }
+
         item {
           SectionHeader("我的歌单", if (state.playlists.size == 0) "空" else "${state.playlists.size} 个")
         }

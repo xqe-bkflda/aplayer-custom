@@ -2,7 +2,7 @@
     <string name="version">v1.2.7</string>
     <string name="app_name">APlayer</string>
 
-    <string name="tab_song">曲</string>
+    <string name="tab_song">ローカル曲</string>
     <string name="tab_album">アルバム</string>
     <string name="tab_artist">アーティスト</string>
     <string name="tab_playlist">プレイリスト</string>
@@ -185,6 +185,11 @@
   <string name="check_update">更新を確認</string>
   <string name="clear_cache">キャッシュ削除</string>
   <string name="support_develop">開発を支援</string>
+  <string name="sponsor_original_author">元作者</string>
+  <string name="sponsor_mod_author">改版作者</string>
+  <string name="sponsor_author">作者をスポンサー</string>
+  <string name="sponsor_qrcode">私のQRコードを保存</string>
+  <string name="save_sponsor_qrcode_success">QRコードをアルバムに保存しました</string>
   <string name="choose">選択</string>
   <string name="donate_tip">あなたのご支援でアプリをより良いものに</string>
   <string name="jump_alipay_account">Alipayへ</string>

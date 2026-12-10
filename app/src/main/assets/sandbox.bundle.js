@@ -1952,7 +1952,10 @@ let processor = (() => {
                 this.recbuffer = new Float32Array(0),
                     this.times = 1,
                     this.sessionId = c()
-                return l()
+                // 单例缓存 wasm 模块：原版每次 start() 都新建一个 16MB 实例，
+                // 悬浮球反复重试时旧实例不释放，WebView 堆被吃满 → Aborted(OOM)。
+                // 所有调用共享同一个模块，ExtractQueryFP 异步挂上后一直复用。
+                return window.__AFP_MODULE__ || (window.__AFP_MODULE__ = l())
             }
             record({ buffer: t }) {
                 var e, r, n, o;

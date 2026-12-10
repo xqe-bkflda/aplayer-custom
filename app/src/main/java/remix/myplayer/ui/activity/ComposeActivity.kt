@@ -150,7 +150,8 @@ fun AppCompositionLocalProvider(
 ) {
   CompositionLocalProvider(
     LocalThemeController provides themeController,
-    LocalTheme provides themeController.appTheme,
+    // 读 themeState.value 才能在主题变化时重组
+    LocalTheme provides themeController.themeState.value,
     LocalNavController provides rememberNavController()
   ) {
     ProvideViewModels {

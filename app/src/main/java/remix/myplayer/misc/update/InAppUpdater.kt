@@ -81,8 +81,10 @@ class InAppUpdater @Inject constructor(
       return null
     }
 
+    // 只检查自己的二改版仓库。以前写死 rRemix/APlayer，
+    // 于是上游发新版本时本应用会弹"发现新版本"，提示用户去升级原版 —— 很莫名其妙。
     val release = try {
-      githubApi.fetchLatestRelease("rRemix", "APlayer")
+      githubApi.fetchLatestRelease(REPO_OWNER, REPO_NAME)
     } catch (e: Exception) {
       Timber.tag(TAG).v("e: $e")
       return null
@@ -146,12 +148,27 @@ class InAppUpdater @Inject constructor(
   }
 
   fun getOnlineVersionCode(release: Release): Int {
-    //Release-v1.3.5.2-80
-    release.name?.run {
-      val numberAndCode = this.split("-")
-      if (numberAndCode.size < 2)
-        return 0
-      return numberAndCode[2].toInt()
+    // 自己的二改版 release 用 tag/name 形如 "v2.1.2.1-custom"，
+    // 版本号取 v 后面那串点分数字：2.1.2.1 -> 21201，
+    // 与 app/build.gradle.kts 里的 versionCode 对得上。
+    // 上游旧格式 "Release-v1.3.5.2-80" 仍然兼容，取末尾那个 build 号。
+    val candidates = listOfNotNull(release.tag_name, release.name)
+    for (raw in candidates) {
+      val text = raw.trim()
+      if (text.isEmpty()) continue
+      val versionPart = text.removePrefix("v").substringBefore('-')
+      val numbers = versionPart.split('.').mapNotNull { it.toIntOrNull() }
+      if (numbers.size >= 3) {
+        val major = numbers[0]
+        val minor = numbers[1]
+        val patch = numbers[2]
+        val rev = numbers.getOrElse(3) { 0 }
+        return major * 10000 + minor * 1000 + patch * 100 + rev
+      }
+      val parts = text.split("-")
+      if (parts.size >= 3) {
+        parts.last().toIntOrNull()?.let { return it }
+      }
     }
     return 0
   }
@@ -164,5 +181,10 @@ class InAppUpdater @Inject constructor(
 
     private const val UPDATE_NOTIFICATION_CHANNEL_ID = "update_notification"
     private const val UPDATE_NOTIFICATION_ID = 3
+
+    /** 二改版自己的仓库，检查更新只跟这里比。 */
+    private const val REPO_OWNER = "xqe-bkflda"
+
+    private const val REPO_NAME = "aplayer-custom"
   }
 }

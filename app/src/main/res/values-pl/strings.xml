@@ -2,7 +2,7 @@
   <string name="version">v1.2.7</string>
   <string name="app_name">APlayer</string>
 
-  <string name="tab_song">Utwory</string>
+  <string name="tab_song">Utwory lokalne</string>
   <string name="tab_album">Albumy</string>
   <string name="tab_artist">Wykonawcy</string>
   <string name="tab_playlist">Playlisty</string>
@@ -194,6 +194,11 @@
   <string name="check_update">Sprawdź aktualizacje</string>
   <string name="clear_cache">Wyczyść pamięć podręczną</string>
   <string name="support_develop">Wesprzyj rozwój</string>
+  <string name="sponsor_original_author">Autor oryginalny</string>
+  <string name="sponsor_mod_author">Autor modyfikacji</string>
+  <string name="sponsor_author">Wsparcie autora</string>
+  <string name="sponsor_qrcode">Zapisz mój kod QR</string>
+  <string name="save_sponsor_qrcode_success">Kod QR zapisany w galerii</string>
   <string name="choose">Wybierz</string>
   <string name="donate_tip">Twoje wsparcie jest siłą napędową naszego rozwoju.</string>
   <string name="jump_alipay_account">Przejdź do Alipay</string>

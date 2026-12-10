@@ -20,4 +20,6 @@ fun DialogContainer() {
   InAppUpdateDialog()
 
   SongDetailDialog()
+
+  VipTrialHintDialog()
 }

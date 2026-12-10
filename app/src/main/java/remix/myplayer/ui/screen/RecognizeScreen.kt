@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import remix.myplayer.ui.theme.AppTheme
 import remix.myplayer.ui.theme.LocalTheme
 import remix.myplayer.ui.widget.common.CommonAppBar
 import remix.myplayer.ui.widget.common.TextPrimary
+import remix.myplayer.ui.widget.recognize.RecognizeFloatingBall
 import remix.myplayer.ui.widget.common.TextSecondary
 import remix.myplayer.util.MusicUtil
 import remix.myplayer.viewmodel.onlineMusicViewModel
@@ -90,10 +92,28 @@ fun RecognizeScreen() {
   var progress by remember { mutableStateOf(0f) }
   var result by remember { mutableStateOf<List<NetEaseSong>>(emptyList()) }
   var message by remember { mutableStateOf("") }
+  var ballEnabled by remember { mutableStateOf(RecognizeFloatingBall.enabled) }
   // WebView 必须一直挂在视图树里才会跑 JS，所以整页共用一个引擎
   val engine = remember(context) { SongRecognizer.Engine(context) }
   androidx.compose.runtime.DisposableEffect(Unit) {
-    onDispose { engine.release() }
+    // 只有停在识曲页时退到后台才显示悬浮球；离开本页立刻解除
+    RecognizeFloatingBall.armed = true
+    onDispose {
+      RecognizeFloatingBall.armed = false
+      engine.release()
+    }
+  }
+  // 悬浮球被 × 掉（或拖到底部关闭）只改了 prefs，本页的 ballEnabled 是 remember，
+  // 不会自动刷新。每次回到本页重新读一次，Switch 才和实际状态一致。
+  val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+  androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+    val observer = object : androidx.lifecycle.DefaultLifecycleObserver {
+      override fun onResume(owner: androidx.lifecycle.LifecycleOwner) {
+        ballEnabled = RecognizeFloatingBall.enabled
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
   fun fail(text: String) {
@@ -120,7 +140,7 @@ fun RecognizeScreen() {
     status = RecognizeStatus.Recording
     progress = 0f
     scope.launch {
-      val pcm = SongRecognizer.record { p -> progress = p }
+      val pcm = SongRecognizer.record(onProgress = { p -> progress = p })
       if (pcm == null) {
         fail("录音失败，检查麦克风是否被其它应用占用")
         return@launch
@@ -260,6 +280,62 @@ fun RecognizeScreen() {
       }
 
       Spacer(Modifier.weight(1f))
+
+      // 悬浮球开关：退出应用后显示小球，拖到屏幕底部中间可关闭
+      Row(
+        Modifier
+          .fillMaxWidth()
+          .clickable {
+            val want = !ballEnabled
+            if (want) {
+              val activity = context.findActivity()
+              if (activity != null && !XXPermissions.isGranted(context, Permission.SYSTEM_ALERT_WINDOW)) {
+                XXPermissions.with(activity)
+                  .permission(Permission.SYSTEM_ALERT_WINDOW)
+                  .request { _, allGranted ->
+                    if (allGranted) {
+                      ballEnabled = true
+                      RecognizeFloatingBall.enabled = true
+                    }
+                  }
+              } else {
+                ballEnabled = want
+                RecognizeFloatingBall.enabled = want
+              }
+            } else {
+              ballEnabled = false
+              RecognizeFloatingBall.enabled = false
+            }
+          }
+          .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Column(Modifier.weight(1f)) {
+          TextPrimary("退出后显示识曲悬浮球", fontSize = 14.sp)
+          TextSecondary("从本页退出后显示小球；点小球展开卡片，点卡片左边小球收起，点 × 或拖到屏幕底部中间关闭", fontSize = 11.sp)
+        }
+        androidx.compose.material3.Switch(
+          checked = ballEnabled,
+          onCheckedChange = { want ->
+            if (want) {
+              val activity = context.findActivity()
+              if (activity != null) {
+                XXPermissions.with(activity)
+                  .permission(Permission.SYSTEM_ALERT_WINDOW)
+                  .request { _, allGranted ->
+                    if (allGranted) {
+                      ballEnabled = true
+                      RecognizeFloatingBall.enabled = true
+                    }
+                  }
+              }
+            } else {
+              ballEnabled = false
+              RecognizeFloatingBall.enabled = false
+            }
+          }
+        )
+      }
 
       TextSecondary(
         "若音乐不清晰可能识曲失败\n识别结果来自网易云，不需要登录",

@@ -68,7 +68,9 @@ object SongRecognizer {
    */
   suspend fun record(
     seconds: Int = SECONDS,
-    onProgress: (Float) -> Unit = {}
+    onProgress: (Float) -> Unit = {},
+    /** 悬浮卡片里点「停止识曲」时返回 true，提前结束录音。 */
+    shouldStop: () -> Boolean = { false }
   ): FloatArray? = withContext(Dispatchers.IO) {
     val total = SAMPLE_RATE * seconds
     val minBuf = AudioRecord.getMinBufferSize(
@@ -94,14 +96,16 @@ object SongRecognizer {
       val samples = ShortArray(total)
       val block = ShortArray(bufferSize / 2)
       var read = 0
-      while (read < total) {
+      // 提前停止时至少要有 3 秒，否则指纹不稳定
+      val minRead = min(total, SAMPLE_RATE * 3)
+      while (read < total && !shouldStop()) {
         val n = record.read(block, 0, min(block.size, total - read))
         if (n <= 0) break
         System.arraycopy(block, 0, samples, read, n)
         read += n
         onProgress(read.toFloat() / total)
       }
-      if (read < total / 2) return@withContext null
+      if (read < minRead) return@withContext null
 
       // 6:1 抽取到 8kHz，直接给指纹用
       val outLen = min(read / DECIMATE, OUT_RATE * seconds)
@@ -135,6 +139,11 @@ object SongRecognizer {
     @Volatile
     private var ready = false
 
+    /** 最近一次失败原因，UI 显示出来方便定位（后台 WebView 的坑很多）。 */
+    @Volatile
+    var lastError: String = ""
+      private set
+
     @Volatile
     private var pending: ((Pair<Boolean, String>) -> Unit)? = null
 
@@ -164,6 +173,13 @@ object SongRecognizer {
       fun onResult(kind: String, payload: String) {
         when (kind) {
           "ready" -> ready = true
+          "notready" -> {
+            // wasm 导出还没挂上（后台 setInterval 被节流，JS 自己等不到）。
+            // 回一个哨兵值，让 Kotlin 侧继续驱动重试。
+            val cb = pending
+            pending = null
+            cb?.invoke(true to "__NOTREADY__")
+          }
           "ok", "error" -> {
             val cb = pending
             pending = null
@@ -173,17 +189,33 @@ object SongRecognizer {
       }
     }
 
-    suspend fun fingerprint(pcm8k: FloatArray): String? {
-      if (webView == null) return null
-      // 等引擎把 wasm 编译完（首次大约 300~800ms）
-      val started = withTimeoutOrNull(20_000) {
-        while (!ready) {
-          kotlinx.coroutines.delay(100)
+    /**
+     * 主动驱动 JS 侧就绪检测。
+     * 悬浮球在后台时 WebView 的 setTimeout/setInterval 会被系统节流到几乎不执行，
+     * 原来的 JS 轮询永远跑不完 → 引擎永远 ready 不了。改由 Kotlin 循环调
+     * evaluateJavascript("window.__tryReady()")，后台也能正常跑。
+     */
+    private suspend fun driveReady() {
+      repeat(250) { // 最多约 20 秒
+        if (ready) return
+        // 关键：不等 evaluateJavascript 的回调（后台 WebView 里回调会被节流甚至不触发），
+        // 只管把 JS 投进去。JS 侧 __tryReady 只 start 一次，wasm 异步就绪后会主动
+        // 通过 AndroidBridge.onResult("ready") 把本类 ready 置 true。
+        main.post {
+          webView?.evaluateJavascript("window.__tryReady();", null)
         }
-        true
+        if (ready) return
+        kotlinx.coroutines.delay(80)
       }
-      if (started != true) {
-        Log.w(TAG, "engine not ready")
+    }
+
+    suspend fun fingerprint(pcm8k: FloatArray): String? {
+      if (webView == null) { lastError = "引擎未挂载"; return null }
+      lastError = ""
+      driveReady()
+      if (!ready) {
+        lastError = "引擎就绪超时（${ready}）"
+        Log.w(TAG, "engine not ready (driveReady timeout)")
         return null
       }
 
@@ -193,18 +225,39 @@ object SongRecognizer {
         .array()
       val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
-      val result = withTimeoutOrNull(30_000) {
-        suspendCancellableCoroutine<Pair<Boolean, String>> { cont ->
-          pending = { r -> if (cont.isActive) cont.resume(r) }
-          main.post {
-            val js = "window.__encode('$b64');"
-            webView?.evaluateJavascript(js) { }
+      var result: Pair<Boolean, String>? = null
+      var sentPcm = false
+      // 后台 WebView 的 evaluateJavascript 回调会被节流，每次等待必须带超时；
+      // 超时就清掉重投一次，绝不让协程永久挂起。
+      repeat(20) {
+        if (result != null) return@repeat
+        val cb = withTimeoutOrNull(4_000) {
+          suspendCancellableCoroutine<Pair<Boolean, String>> { cont ->
+            pending = { r -> if (cont.isActive) cont.resume(r) }
+            cont.invokeOnCancellation { pending = null }
+            main.post {
+              // 第一次把 PCM 灌进 JS 缓存；后续 notready 重试只发短调用
+              val arg = if (!sentPcm) "'$b64'" else "null"
+              webView?.evaluateJavascript("window.__encode($arg);", null)
+            }
           }
-          cont.invokeOnCancellation { pending = null }
         }
+        if (cb == null) { // 回调被节流，清掉重投
+          pending = null
+          return@repeat
+        }
+        sentPcm = true
+        if (cb.second == "__NOTREADY__") { // wasm 导出异步挂载中，稍后再试
+          kotlinx.coroutines.delay(120)
+          return@repeat
+        }
+        result = cb
       }
-      return if (result?.first == true) result.second else {
-        Log.w(TAG, "fingerprint failed: ${result?.second}")
+      return if (result?.first == true) {
+        result.second
+      } else {
+        lastError = result?.second ?: "识别超时（后台 WebView 回调被节流）"
+        Log.w(TAG, "fingerprint failed: $lastError")
         null
       }
     }

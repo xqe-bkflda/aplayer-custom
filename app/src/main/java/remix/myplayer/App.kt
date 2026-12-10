@@ -47,6 +47,11 @@ class App : Application() {
     ThirdPartyInitializer.init(this@App)
 
     registerActivityLifecycleCallbacks(APlayerActivityManager())
+
+    // 听歌识曲悬浮球：设了开关后随 App 前后台显示/隐藏
+    registerActivityLifecycleCallbacks(
+      remix.myplayer.ui.widget.recognize.RecognizeFloatingBall.callbacks
+    )
   }
 
   private fun setUp() {

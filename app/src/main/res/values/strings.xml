@@ -2,7 +2,7 @@
   <string name="version">v1.2.7</string>
   <string name="app_name">APlayer</string>
 
-  <string name="tab_song">Songs</string>
+  <string name="tab_song">Local Songs</string>
   <string name="tab_album">Albums</string>
   <string name="tab_artist">Artists</string>
   <string name="tab_playlist">Playlists</string>
@@ -195,6 +195,11 @@
   <string name="check_update">Check for updates</string>
   <string name="clear_cache">Clear cache</string>
   <string name="support_develop">Support original author</string>
+  <string name="sponsor_original_author">Original author</string>
+  <string name="sponsor_mod_author">Modified author</string>
+  <string name="sponsor_author">Sponsor author</string>
+  <string name="sponsor_qrcode">Save my QR code</string>
+  <string name="save_sponsor_qrcode_success">QR code saved to album</string>
   <string name="choose">Choose</string>
   <string name="donate_tip">Go support the original author of APlayer</string>
   <string name="jump_alipay_account">Direct to Alipay</string>

@@ -45,19 +45,25 @@ import remix.myplayer.ui.theme.LocalTheme
 import remix.myplayer.ui.widget.common.CommonAppBar
 import remix.myplayer.ui.widget.common.TextPrimary
 import remix.myplayer.ui.widget.common.TextSecondary
+import remix.myplayer.util.Util
 import remix.myplayer.util.ext.clickWithRipple
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import timber.log.Timber
 
 @Composable
 fun SupportScreen() {
   val theme = LocalTheme.current
   val activity = LocalActivity.current ?: return
+  val scope = rememberCoroutineScope()
 
   Scaffold(
     contentWindowInsets = WindowInsets.systemBars,
     topBar = {
       CommonAppBar(
-        title = stringResource(R.string.support_develop),
+        title = stringResource(R.string.sponsor_author),
         actions = emptyList()
       )
     },
@@ -153,6 +159,34 @@ fun SupportScreen() {
       horizontalArrangement = Arrangement.spacedBy(12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+      // 二改作者的收款码：点击保存到相册（放在赞助卡片列表最前）
+      item {
+        Surface(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickWithRipple(false) {
+              scope.launch {
+                Util.saveToAlbum(activity, R.drawable.my_receipt_qrcode, "my_receipt_qrcode.png")
+                MessageNotifier.show(R.string.save_sponsor_qrcode_success)
+              }
+            },
+          color = LocalTheme.current.mainBackground,
+          shape = RoundedCornerShape(8.dp),
+          shadowElevation = 8.dp
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            Image(
+              painter = painterResource(R.drawable.my_receipt_qrcode),
+              contentDescription = null
+            )
+            TextSecondary(text = stringResource(R.string.sponsor_qrcode))
+          }
+        }
+      }
       items(productDetails) { pd ->
         Surface(
           modifier = Modifier

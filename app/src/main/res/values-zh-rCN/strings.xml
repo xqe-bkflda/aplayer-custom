@@ -2,7 +2,7 @@
   <string name="version">v1.2.7</string>
   <string name="app_name">APlayer</string>
 
-  <string name="tab_song">歌曲</string>
+  <string name="tab_song">本地歌曲</string>
   <string name="tab_album">专辑</string>
   <string name="tab_artist">歌手</string>
   <string name="tab_playlist">列表</string>
@@ -191,6 +191,11 @@
   <string name="check_update">检查更新</string>
   <string name="clear_cache">清除缓存</string>
   <string name="support_develop">支持原作者</string>
+  <string name="sponsor_original_author">原作者</string>
+  <string name="sponsor_mod_author">二改作者</string>
+  <string name="sponsor_author">赞助作者</string>
+  <string name="sponsor_qrcode">保存我的收款码</string>
+  <string name="save_sponsor_qrcode_success">收款码已保存到相册</string>
   <string name="choose">选择</string>
   <string name="donate_tip">去支持 APlayer 原作者</string>
   <string name="jump_alipay_account">跳转支付宝</string>

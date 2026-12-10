@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import remix.myplayer.R
+import remix.myplayer.ui.nav.MessageNotifier
 import remix.myplayer.ui.dialog.NormalDialog
 import remix.myplayer.ui.dialog.rememberDialogState
 import remix.myplayer.ui.theme.LocalTheme
@@ -53,7 +55,8 @@ fun SupportScreen() {
     onPositive = { AlipayUtil.startAlipayClient(activity) }
   )
 
-  val items = listOf(
+  // 原作者：微信 / 支付宝 / PayPal
+  val originalItems = listOf(
     DonationItem(R.drawable.icon_wechat_donate, R.string.wechat) { act ->
       scope.launch {
         Util.saveToAlbum(act, R.drawable.icon_wechat_qrcode, "wechat_qrCode.png")
@@ -69,11 +72,21 @@ fun SupportScreen() {
     },
   )
 
+  // 二改作者：微信收款码。卡片样式和原作者完全一致（小图标 + 文字），点击保存到相册。
+  val modItems = listOf(
+    DonationItem(R.drawable.icon_wechat_donate, R.string.wechat) { act ->
+      scope.launch {
+        Util.saveToAlbum(act, R.drawable.my_receipt_qrcode, "my_receipt_qrcode.png")
+        MessageNotifier.show(R.string.save_sponsor_qrcode_success)
+      }
+    },
+  )
+
   Scaffold(
     contentWindowInsets = WindowInsets.systemBars,
     topBar = {
       CommonAppBar(
-        title = stringResource(R.string.support_develop),
+        title = stringResource(R.string.sponsor_author),
         actions = emptyList()
       )
     },
@@ -86,31 +99,41 @@ fun SupportScreen() {
       horizontalArrangement = Arrangement.spacedBy(12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      items(items) { item ->
-        Surface(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clickWithRipple(false) { item.onClick(activity) },
-          color = LocalTheme.current.mainBackground,
-          shape = RoundedCornerShape(8.dp),
-          shadowElevation = 8.dp
-        )
-        {
-          Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Image(
-              painter = painterResource(item.icon),
-              contentDescription = "Support${stringResource(item.titleRes)}"
-            )
-            TextSecondary(
-              text = stringResource(item.titleRes)
-            )
-          }
-        }
+      // 原作者分组标题
+      item(span = { GridItemSpan(2) }) {
+        TextSecondary(text = stringResource(R.string.sponsor_original_author))
       }
+      items(originalItems) { item -> DonationCard(item, activity) }
+
+      // 二改作者分组标题
+      item(span = { GridItemSpan(2) }) {
+        TextSecondary(text = stringResource(R.string.sponsor_mod_author))
+      }
+      items(modItems) { item -> DonationCard(item, activity) }
+    }
+  }
+}
+
+@Composable
+private fun DonationCard(item: DonationItem, activity: Activity) {
+  Surface(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickWithRipple(false) { item.onClick(activity) },
+    color = LocalTheme.current.mainBackground,
+    shape = RoundedCornerShape(8.dp),
+    shadowElevation = 8.dp
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+      Image(
+        painter = painterResource(item.icon),
+        contentDescription = "Support${stringResource(item.titleRes)}"
+      )
+      TextSecondary(text = stringResource(item.titleRes))
     }
   }
 }

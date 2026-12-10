@@ -100,7 +100,15 @@ class OnlineMusicViewModel @Inject constructor(
     encodeDefaults = true
   }
 
+  /** 全局引用：悬浮窗识曲卡片挂在 Application 的 ComposeView 上，脱离了 ProvideViewModels
+   *  的 CompositionLocal 树，读不到 LocalOnlineMusicViewModel，只能用这个静态入口。 */
+  companion object {
+    @Volatile
+    var globalInstance: OnlineMusicViewModel? = null
+  }
+
   init {
+    globalInstance = this
     _uiState.value = _uiState.value.copy(
       loggedIn = netEaseClient.isLoggedIn,
       nickname = netEaseClient.loginNickname,
@@ -1288,6 +1296,11 @@ class OnlineMusicViewModel @Inject constructor(
         )
       }.onFailure { MessageNotifier.show("播放失败：${it.message}") }
     }
+  }
+
+  override fun onCleared() {
+    if (globalInstance === this) globalInstance = null
+    super.onCleared()
   }
 
 }

@@ -32,6 +32,10 @@ open class APlayerActivityManager :Application.ActivityLifecycleCallbacks{
         private var foregroundActivityCount = 0
         val isAppForeground: Boolean
             get() = foregroundActivityCount > 0
+
+        /** 当前前台 Activity（悬浮窗申请权限用）；已销毁或为空时返回 null。 */
+        val currentActivity: Activity?
+            get() = if (::currentAc.isInitialized) currentAc.get()?.takeUnless { it.isFinishing || it.isDestroyed } else null
     }
 
     override fun onActivityCreated(p0: Activity, p1: Bundle?) {

@@ -9,48 +9,99 @@
 <script src="afp_wasm_b64.js"></script>
 <script src="sandbox.bundle.js"></script>
 <script>
-    // Android 侧通过 evaluateJavascript 调 __encode(pcmBase64)，拿指纹。
-    // 结果用两种方式回传：直接返回值 + AndroidBridge 回调（返回值更简单，
-    // 但 evaluateJavascript 拿不到 Promise，所以再走一次回调兜底）。
+    // Android 侧主动 evaluateJavascript 驱动。
+    // 关键坑：processor.start() 每次调用都会新建一个 emscripten 模块实例并异步编译 wasm，
+    // 所以必须只 start 一次；后续轮次只检查同一个对象上异步挂上来的 ExtractQueryFP。
     window.__ready = false;
+    window.__fn = null;
+    window.__lastError = '';
 
     function notify(kind, payload) {
         try {
             if (window.AndroidBridge && window.AndroidBridge.onResult) {
                 window.AndroidBridge.onResult(kind, payload);
             }
-        } catch (e) {
-            // 忽略：Activity 销毁后回调会失败
-        }
+        } catch (e) { /* Activity 销毁后回调会失败 */ }
     }
 
+    // 由 Android 反复调用，直到 wasm 编译完成。同步执行，不依赖 JS 定时器。
+    window.__tryReady = function () {
+        if (window.__ready) return true;
+        try {
+            if (!window.__fn) {
+                window.__fn = processor.start(); // 只调用一次
+            }
+            var fn = window.__fn;
+            if (fn && typeof fn.ExtractQueryFP === 'function') {
+                window.__ready = true;
+                notify('ready', '1');
+                return true;
+            }
+        } catch (e) {
+            window.__lastError = String((e && e.message) || e);
+        }
+        return false;
+    };
+
+    // 把 PCM 缓存下来（后台 WebView 里 base64 只传一次，避免重复 evaluate 大字符串）
+    window.__pcm = null;
+    window.__fpCache = { pcm: null, fp: null };
+
+    // 同步算指纹并回调。后台 evaluateJavascript 可以直接跑，不需要 promise/定时器。
+    // 关键：wasm 导出函数是异步挂上的（实测约 200ms），后台 setInterval 又被节流，
+    // 所以 fn 未就绪时回 'notready' 让 Kotlin 侧驱动重试，绝不在此直接报 error。
     window.__encode = function (pcmBase64) {
         try {
-            window.__NCM__.encodePcm8kB64(pcmBase64).then(function (fp) {
-                notify('ok', fp);
-            }).catch(function (e) {
-                notify('error', String((e && e.message) || e));
-            });
+            if (pcmBase64) window.__pcm = pcmBase64;
+            // 后台 WebView 的 evaluateJavascript 回调会被系统节流，Kotlin 侧超时后会重投
+            // __encode。同一段 PCM 已算过指纹就直接回缓存，绝不重复调用 wasm：
+            // ExtractQueryFP 内部每次都 malloc，重复调用会耗尽 wasm 的 16MB 堆 → OOM。
+            if (window.__fpCache.pcm === window.__pcm && window.__fpCache.fp) {
+                notify('ok', window.__fpCache.fp);
+                return;
+            }
+            var bin = atob(window.__pcm);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            var f32 = new Float32Array(bytes.buffer, 0, bytes.length >> 2);
+            var n = 12 * 8e3;
+            var arr = new Float32Array(n);
+            for (var j = 0; j < n; j++) arr[j] = f32[j] || 0;
+
+            var fn = window.__fn;
+            if (!fn) { fn = processor.start(); window.__fn = fn; }
+            if (!fn || typeof fn.ExtractQueryFP !== 'function') {
+                notify('notready', 'wasm 未就绪');
+                return;
+            }
+            var converted = fn.ExtractQueryFP(arr.buffer);
+            var out = new Int8Array(converted.size());
+            for (var t = 0; t < converted.size(); t++) out[t] = converted.get(t);
+            if (out.buffer.byteLength <= 64) {
+                notify('error', '指纹太短');
+                return;
+            }
+            var fpB64 = b64encode(out.buffer);
+            window.__fpCache = { pcm: window.__pcm, fp: fpB64 };
+            notify('ok', fpB64);
         } catch (e) {
             notify('error', String((e && e.message) || e));
         }
     };
 
-    // 引擎需要异步把 wasm 编译进内存，等 ExportFP 就绪再通知原生
-    (function poll() {
-        var fn = null;
-        try {
-            fn = processor.start();
-        } catch (e) {
-            // 还没编译好
+    function b64encode(buf) {
+        var Ze = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        var n = new Uint8Array(buf), r = n.length, o = '';
+        for (var i = 0; i < r; i += 3) {
+            o += Ze[n[i] >> 2];
+            o += Ze[((3 & n[i]) << 4) | (n[i + 1] >> 4)];
+            o += Ze[((15 & n[i + 1]) << 2) | (n[i + 2] >> 6)];
+            o += Ze[63 & n[i + 2]];
         }
-        if (fn && typeof fn.ExtractQueryFP === 'function') {
-            window.__ready = true;
-            notify('ready', '1');
-            return;
-        }
-        setTimeout(poll, 120);
-    })();
+        if (r % 3 === 2) o = o.substring(0, o.length - 1) + '=';
+        else if (r % 3 === 1) o = o.substring(0, o.length - 2) + '==';
+        return o;
+    }
 </script>
 </body>
 </html>
