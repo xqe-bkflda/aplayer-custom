@@ -230,7 +230,9 @@ object RecognizeFloatingBall {
     // 球在右侧时 lp.x ≈ 屏宽-56dp，加上半个卡片宽会越过屏宽中点被误判成左侧，
     // 于是展开后 lp.x 被设成 0，卡片就停在屏幕中间 —— 这就是"不贴边"的根因。
     val ballW = dp(App.context, 52).toInt()
-    val onRight = lp.x + ballW / 2 > dm.widthPixels / 2
+    // 展开时 lp.x 是卡片左边缘，要用卡片宽算中心；用球宽会把右侧卡片误判成左侧。
+    val curW = if (expanded) cardW else ballW
+    val onRight = lp.x + curW / 2 > dm.widthPixels / 2
     lp.x = when {
       expanded && onRight -> dm.widthPixels - cardW - dp(App.context, 4).toInt()
       expanded -> dp(App.context, 4).toInt()
@@ -256,18 +258,18 @@ object RecognizeFloatingBall {
   private fun dp(context: Context, value: Int): Float =
     value * context.resources.displayMetrics.density
 
-  /** 拖动结束：底部中间 = 关闭；否则贴最近边并保存位置。 */
+  /** 拖动结束：底部中间 = 关闭；小球/卡片都一直贴最近边。 */
   private fun finishDrag(view: View, lp: WindowManager.LayoutParams, wm: WindowManager) {
     val context = App.context
     val dm = context.resources.displayMetrics
     val screenW = dm.widthPixels
     val screenH = dm.heightPixels
     if (expandedState.value) {
-      // 展开卡片不再强制贴边：以前松手就 reposition(true) 吸到最近边，
-      // 稍微往左拖一点就飞到最左边。现在只 clamp 在屏幕内，停在哪就是哪。
+      // 一直贴边：展开卡片松手就吸到最近的一条边。
       val cardW = dp(context, CARD_WIDTH_DP).toInt()
       val maxX = (screenW - cardW).coerceAtLeast(0)
-      val targetX = lp.x.coerceIn(0, maxX)
+      val centerX = lp.x + cardW / 2f
+      val targetX = if (centerX >= screenW / 2f) maxX else 0
       ValueAnimator.ofInt(lp.x, targetX).apply {
         duration = 180
         interpolator = DecelerateInterpolator()
@@ -287,14 +289,9 @@ object RecognizeFloatingBall {
       return
     }
     val viewW = if (view.width > 0) view.width else dp(context, 52).toInt()
-    // 贴边留一个中间死区：只有明显靠近左/右边缘（各 22%）才吸附，
-    // 中间区域松手就停在原地，不会"靠左一点点就飞到左边"。
+    // 一直贴边：小球松手就吸到最近的一条边。
     val centerX = lp.x + viewW / 2f
-    val targetX = when {
-      centerX < screenW * 0.22f -> 0
-      centerX > screenW * 0.78f -> screenW - viewW
-      else -> lp.x.coerceIn(0, (screenW - viewW).coerceAtLeast(0))
-    }
+    val targetX = if (centerX >= screenW / 2f) screenW - viewW else 0
     ValueAnimator.ofInt(lp.x, targetX).apply {
       duration = 220
       interpolator = DecelerateInterpolator()

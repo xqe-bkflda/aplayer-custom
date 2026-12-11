@@ -28,8 +28,10 @@
 外放一段音乐，识别出歌名并直接加入在线曲库播放。
 
 - 用 `afp.wasm` 提取声纹指纹，走网易云 `audio/match` 接口
-- 录 12 秒，返回最多 3 个候选
-- 桌面长按快捷方式可直达
+- 录 12 秒，返回最多 4 个候选，每条都能单独播放 / 收藏
+- 识曲页开启「悬浮球」后，退出应用也能识曲：点小球展开卡片，识曲结果直接播放 / 收藏
+- 后台识曲会自动拉起透明桥接 Activity 保持麦克风，不会被系统静音
+- 桌面长按应用图标的快捷方式可直达
 
 ### 播放与歌词
 
@@ -52,13 +54,18 @@
 
 | | | | |
 |:-:|:-:|:-:|:-:|
-| <img src="screenshoots/1-home.png" width="180" /> | <img src="screenshoots/3-playing-cover.png" width="180" /> | <img src="screenshoots/4-playing-lyric.png" width="180" /> | <img src="screenshoots/5-dark.png" width="180" /> |
-| 主页 | 播放（封面） | 播放（歌词） | 深色 |
+| <img src="screenshoots/n1-netease-songs.jpg" width="180" /> | <img src="screenshoots/n2-online-radar.jpg" width="180" /> | <img src="screenshoots/n3-recognize.jpg" width="180" /> | <img src="screenshoots/n4-playing.jpg" width="180" /> |
+| 网易云单曲 | 在线音乐 / 雷达榜单 | 听歌识曲 | 播放页 |
 
-| | | |
-|:-:|:-:|:-:|
-| <img src="screenshoots/6-sleep-timer.png" width="180" /> | <img src="screenshoots/7-desktop-lyric-widget.png" width="180" /> | <img src="screenshoots/8-lockscreen.png" width="180" /> |
-| 睡眠定时 | 桌面歌词 | 锁屏 |
+| | | | |
+|:-:|:-:|:-:|:-:|
+| <img src="screenshoots/n5-local-songs.jpg" width="180" /> | <img src="screenshoots/n6-recent.jpg" width="180" /> | <img src="screenshoots/n7-settings.jpg" width="180" /> | <img src="screenshoots/n8-about.jpg" width="180" /> |
+| 本地歌曲 | 最近播放 | 设置 | 关于 |
+
+| | | | |
+|:-:|:-:|:-:|:-:|
+| <img src="screenshoots/n9-playing-landscape.jpg" width="180" /> | <img src="screenshoots/n10-kugou.jpg" width="180" /> | <img src="screenshoots/n11-library-tabs.jpg" width="180" /> | <img src="screenshoots/n12-account.jpg" width="180" /> |
+| 播放（横屏） | 酷狗榜单 | 曲库目录 | 账号信息 |
 
 ---
 
