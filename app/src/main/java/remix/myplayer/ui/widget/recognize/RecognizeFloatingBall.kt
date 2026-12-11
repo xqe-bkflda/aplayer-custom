@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -262,10 +263,21 @@ object RecognizeFloatingBall {
     val screenW = dm.widthPixels
     val screenH = dm.heightPixels
     if (expandedState.value) {
-      // 展开态也必须贴边：卡片拖动松手后调用 reposition 把它吸回最近边，
-      // 否则会停在屏幕中间。只保留 Y。
-      reposition(true)
-      prefs.edit().putInt(KEY_Y, lp.y).apply()
+      // 展开卡片不再强制贴边：以前松手就 reposition(true) 吸到最近边，
+      // 稍微往左拖一点就飞到最左边。现在只 clamp 在屏幕内，停在哪就是哪。
+      val cardW = dp(context, CARD_WIDTH_DP).toInt()
+      val maxX = (screenW - cardW).coerceAtLeast(0)
+      val targetX = lp.x.coerceIn(0, maxX)
+      ValueAnimator.ofInt(lp.x, targetX).apply {
+        duration = 180
+        interpolator = DecelerateInterpolator()
+        addUpdateListener {
+          lp.x = it.animatedValue as Int
+          runCatching { wm.updateViewLayout(view, lp) }
+        }
+        start()
+      }
+      prefs.edit().putInt(KEY_X, targetX).putInt(KEY_Y, lp.y).apply()
       return
     }
     val inBottom = lp.y > screenH - dp(context, 150)
@@ -275,7 +287,14 @@ object RecognizeFloatingBall {
       return
     }
     val viewW = if (view.width > 0) view.width else dp(context, 52).toInt()
-    val targetX = if (lp.x + viewW / 2 < screenW / 2) 0 else screenW - viewW
+    // 贴边留一个中间死区：只有明显靠近左/右边缘（各 22%）才吸附，
+    // 中间区域松手就停在原地，不会"靠左一点点就飞到左边"。
+    val centerX = lp.x + viewW / 2f
+    val targetX = when {
+      centerX < screenW * 0.22f -> 0
+      centerX > screenW * 0.78f -> screenW - viewW
+      else -> lp.x.coerceIn(0, (screenW - viewW).coerceAtLeast(0))
+    }
     ValueAnimator.ofInt(lp.x, targetX).apply {
       duration = 220
       interpolator = DecelerateInterpolator()
@@ -313,6 +332,11 @@ object RecognizeFloatingBall {
     var results by remember { mutableStateOf<List<NetEaseSong>>(emptyList()) }
     var message by remember { mutableStateOf("") }
     var likedIds by remember { mutableStateOf(setOf<Long>()) }
+    // 红心状态必须从 ViewModel 收集。以前这里是本地空集，导致已收藏歌曲显灰，
+    // 一点就调 toggleLike 取消收藏，还触发"取消收藏自动删歌"，把用户的歌删掉。
+    LaunchedEffect(onlineVM) {
+      onlineVM?.uiState?.collect { likedIds = it.likedIds }
+    }
     val stopFlag = remember { AtomicBoolean(false) }
 
     // WebView 引擎：必须 attach 在视图树里才会跑 JS，浮窗隐藏时随 composition dispose 释放
@@ -495,69 +519,72 @@ object RecognizeFloatingBall {
           RedButton("再试一次", Modifier.fillMaxWidth()) { runRecognize() }
         }
         Phase.Done -> {
-          val song = results.firstOrNull()
-          if (song == null) {
+          if (results.isEmpty()) {
             CardTitle("没识别出来")
             Spacer(Modifier.height(10.dp))
             RedButton("再试一次", Modifier.fillMaxWidth()) { runRecognize() }
           } else {
-            // 歌曲封面 + 标题 + 歌手
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(6.dp))
-                  .background(Color(0xFF3A3D44)), contentAlignment = Alignment.Center
-              ) {
-                val cover = song.al?.picUrl
-                if (!cover.isNullOrBlank()) {
-                  GlideImage(
-                    model = cover, contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                  )
-                } else {
-                  Image(
-                    painter = painterResource(R.drawable.ic_library_music_24dp),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp).alpha(0.6f)
-                  )
+            CardTitle("识别到 ${results.size} 首")
+            // 和识曲页一致，最多展示 4 个结果，每个都能单独播放/收藏
+            results.take(4).forEach { song ->
+              Spacer(Modifier.height(8.dp))
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                  Modifier.size(38.dp).clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF3A3D44)), contentAlignment = Alignment.Center
+                ) {
+                  val cover = song.al?.picUrl
+                  if (!cover.isNullOrBlank()) {
+                    GlideImage(
+                      model = cover, contentDescription = null,
+                      contentScale = ContentScale.Crop,
+                      modifier = Modifier.fillMaxWidth().height(38.dp)
+                    )
+                  } else {
+                    Image(
+                      painter = painterResource(R.drawable.ic_library_music_24dp),
+                      contentDescription = null,
+                      modifier = Modifier.size(18.dp).alpha(0.6f)
+                    )
+                  }
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                  Text(song.name.orEmpty(), color = Color.White, fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  Text(song.ar?.joinToString("/") { it.name.orEmpty() }.orEmpty(),
+                    color = Color(0xFFBBBBBB), fontSize = 10.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(4.dp))
+                // 播放
+                Box(
+                  Modifier.size(28.dp).clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFFF3B30))
+                    .clickable { if (onlineVM != null) playResult(onlineVM, song) },
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text("▶", color = Color.White, fontSize = 11.sp)
+                }
+                Spacer(Modifier.width(4.dp))
+                // 红心：收藏状态来自 ViewModel，点击只调 toggleLike，不本地乱改
+                val liked = song.id in likedIds
+                Box(
+                  Modifier.size(28.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (liked) Color(0xFFFF3B30) else Color(0xFF3A3D44))
+                    .clickable {
+                      if (onlineVM != null) onlineVM.toggleLike(song)
+                      else MessageNotifier.show("请先打开应用登录网易云")
+                    },
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text("♥", color = if (liked) Color.White else Color(0xFFBBBBBB), fontSize = 14.sp)
                 }
               }
-              Spacer(Modifier.width(8.dp))
-              Column(Modifier.weight(1f)) {
-                Text(song.name.orEmpty(), color = Color.White, fontSize = 13.sp,
-                  maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.ar?.joinToString("/") { it.name.orEmpty() }.orEmpty(),
-                  color = Color(0xFFBBBBBB), fontSize = 10.sp,
-                  maxLines = 1, overflow = TextOverflow.Ellipsis)
-              }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              // 播放圆按钮
-              Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(17.dp))
-                  .background(Color(0xFFFF3B30)).clickable { onlineVM?.let { playResult(it, song) } },
-                contentAlignment = Alignment.Center
-              ) {
-                Text("▶", color = Color.White, fontSize = 13.sp)
-              }
-              Spacer(Modifier.width(8.dp))
-              // 红心：收藏/取消收藏
-              val liked = song.id in likedIds
-              Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(17.dp))
-                  .background(if (liked) Color(0xFFFF3B30) else Color(0xFF3A3D44))
-                  .clickable {
-                    onlineVM?.toggleLike(song)
-                    likedIds = if (liked) likedIds - song.id else likedIds + song.id
-                  },
-                contentAlignment = Alignment.Center
-              ) {
-                Text("♥", color = if (liked) Color.White else Color(0xFFBBBBBB), fontSize = 16.sp)
-              }
-              Spacer(Modifier.width(8.dp))
-              RedButton("开始识曲", Modifier.weight(1f)) { runRecognize() }
-            }
+            Spacer(Modifier.height(10.dp))
+            // 已有结果时是"继续识曲"，不是"开始识曲"
+            RedButton("继续识曲", Modifier.fillMaxWidth()) { runRecognize() }
           }
         }
       }
