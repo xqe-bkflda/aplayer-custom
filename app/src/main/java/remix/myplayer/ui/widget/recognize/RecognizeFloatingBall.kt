@@ -111,6 +111,10 @@ object RecognizeFloatingBall {
   /** 识曲页可见时为 true；只有它为真，退到后台才显示悬浮球。 */
   var armed = false
 
+  /** 录音期间拉起的透明桥接 Activity，结束时 finish 掉它。 */
+  @Volatile
+  var bridgeActivity: Activity? = null
+
   /** 展开状态用 Compose state 驱动重组，绝不重建 view。 */
   val expandedState = mutableStateOf(false)
 
@@ -125,14 +129,21 @@ object RecognizeFloatingBall {
     }
 
   val callbacks = object : Application.ActivityLifecycleCallbacks {
+    // 透明桥接 Activity 只是为了让后台录音获准前台权限，用户看不见它。
+    // 必须忽略它的启停，否则会把悬浮球 hide 掉 → composition dispose → WebView 销毁 → 指纹失败。
+    private fun isBridge(activity: Activity) =
+      activity is remix.myplayer.ui.activity.RecognizeBridgeActivity
+
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
     override fun onActivityStarted(activity: Activity) {
+      if (isBridge(activity)) return
       activityCount++
       if (activityCount == 1) hide() // 回前台：隐藏
     }
     override fun onActivityResumed(activity: Activity) {}
     override fun onActivityPaused(activity: Activity) {}
     override fun onActivityStopped(activity: Activity) {
+      if (isBridge(activity)) return
       if (activityCount > 0) activityCount--
       if (activityCount == 0) showIfNeeded() // 退后台：按需显示
     }
@@ -319,6 +330,23 @@ object RecognizeFloatingBall {
       }
     }
 
+    /** 拉起全透明 Activity 把应用切回前台，让后台麦克风不被系统静音。 */
+    fun bringToForegroundForRecording() {
+      val appCtx = context.applicationContext
+      val intent = Intent(appCtx, remix.myplayer.ui.activity.RecognizeBridgeActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      }
+      runCatching { appCtx.startActivity(intent) }
+    }
+
+    /** 结束录音后关掉透明桥接 Activity；如果悬浮球已被关掉就直接隐藏。 */
+    fun releaseBridgeActivity() {
+      bridgeActivity?.let { act ->
+        runCatching { act.finish() }
+      }
+      bridgeActivity = null
+    }
+
     fun runRecognize() {
       results = emptyList()
       message = ""
@@ -337,34 +365,44 @@ object RecognizeFloatingBall {
           }
         return
       }
+      // 关键：悬浮球是后台态，Android 14+ 会静音后台麦克风并节流后台 WebView。
+      // 拉起全透明桥接 Activity 把应用切回前台，麦克风/JS 回调才正常。
+      bringToForegroundForRecording()
       phase = Phase.Recording
       scope.launch {
-        val pcm = SongRecognizer.record(
-          seconds = SongRecognizer.SECONDS,
-          onProgress = { progress = it },
-          shouldStop = { stopFlag.get() }
-        )
-        if (pcm == null) {
-          message = "录音失败，检查麦克风"
-          phase = Phase.Failed
-          return@launch
+        try {
+          // 等透明 Activity resume、应用真正切回前台后再开麦，避免竞态导致仍被静音
+          kotlinx.coroutines.delay(350)
+          val pcm = SongRecognizer.record(
+            seconds = SongRecognizer.SECONDS,
+            onProgress = { progress = it },
+            shouldStop = { stopFlag.get() }
+          )
+          if (pcm == null) {
+            message = "录音失败，检查麦克风"
+            phase = Phase.Failed
+            return@launch
+          }
+          phase = Phase.Matching
+          val fp = engine.fingerprint(pcm)
+          if (fp == null) {
+            message = "指纹计算失败：${engine.lastError}"
+            phase = Phase.Failed
+            return@launch
+          }
+          val songs = SongRecognizer.match(fp)
+          if (songs.isEmpty()) {
+            message = "没听出来，再试一次"
+            phase = Phase.Failed
+            return@launch
+          }
+          results = songs
+          songs.forEach { s -> runCatching { onlineVM?.rememberSong(s) } }
+          phase = Phase.Done
+        } finally {
+          // 录音/识别结束（含失败、取消）都把透明桥接关掉，恢复后台悬浮球
+          releaseBridgeActivity()
         }
-        phase = Phase.Matching
-        val fp = engine.fingerprint(pcm)
-        if (fp == null) {
-          message = "指纹计算失败：${engine.lastError}"
-          phase = Phase.Failed
-          return@launch
-        }
-        val songs = SongRecognizer.match(fp)
-        if (songs.isEmpty()) {
-          message = "没听出来，再试一次"
-          phase = Phase.Failed
-          return@launch
-        }
-        results = songs
-        songs.forEach { s -> runCatching { onlineVM?.rememberSong(s) } }
-        phase = Phase.Done
       }
     }
 

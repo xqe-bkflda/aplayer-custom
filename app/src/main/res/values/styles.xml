@@ -43,4 +43,15 @@
   </style>
 
 
+
+  <!-- 听歌识曲悬浮球：全透明桥接 Activity，仅用于把应用切回前台以便后台录音 -->
+  <style name="Theme.APlayer.RecognizeBridge">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowContentOverlay">@null</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowIsFloating">false</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:windowAnimationStyle">@null</item>
+  </style>
 </resources>

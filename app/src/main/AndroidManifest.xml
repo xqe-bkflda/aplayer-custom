@@ -138,6 +138,15 @@
       </intent-filter>
     </receiver>
 
+    <!-- 听歌识曲悬浮球：透明桥接，录音时把应用切回前台 -->
+    <activity
+      android:name=".ui.activity.RecognizeBridgeActivity"
+      android:theme="@style/Theme.APlayer.RecognizeBridge"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:taskAffinity=""
+      android:configChanges="uiMode|colorMode"/>
+
     <service
       android:exported="true"
       android:foregroundServiceType="mediaPlayback"
